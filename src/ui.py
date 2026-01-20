@@ -85,22 +85,120 @@ def render_app():
             
             if not has_audio:
                 st.warning("⚠️ **This video does not contain an audio track.**")
-                st.info("No transcript can be generated from a video without audio.")
+                st.info("💡 You can still generate a transcript by extracting text from video frames using OCR.")
                 
-                # Offer download of status message
-                status_message = f"Video: {uploaded_file.name}\n\nThis video does not contain an audio track.\nNo transcript can be generated."
+                # Import OCR module
+                try:
+                    from .ocr_processor import generate_ocr_transcript, is_ocr_available
+                    from .config import ENABLE_OCR, OCR_FRAME_RATE
+                    
+                    if not ENABLE_OCR or not is_ocr_available():
+                        st.error("❌ OCR is not available. Please install required dependencies.")
+                        cleanup_temp_file(temp_video_path)
+                        return
+                    
+                    # OCR Settings
+                    st.subheader("⚙️ OCR Settings")
+                    
+                    col1, col2 = st.columns(2)
+                    
+                    with col1:
+                        ocr_fps = st.slider(
+                            "Frame Rate (FPS)",
+                            min_value=0.5,
+                            max_value=2.0,
+                            value=float(OCR_FRAME_RATE),
+                            step=0.5,
+                            help="How many frames per second to analyze. Higher = more accurate but slower"
+                        )
+                    
+                    with col2:
+                        ocr_language = st.selectbox(
+                            "OCR Language",
+                            ["English", "Spanish", "French", "German", "Chinese"],
+                            help="Language of text in the video"
+                        )
+                    
+                    # Map language selection
+                    language_map = {
+                        "English": "en",
+                        "Spanish": "es",
+                        "French": "fr",
+                        "German": "de",
+                        "Chinese": "ch_sim"
+                    }
+                    ocr_lang_code = language_map.get(ocr_language, "en")
+                    
+                    st.info("ℹ️ **Note:** OCR extracts text visible on screen (e.g., subtitles, presentations). First run may take longer as models are downloaded.")
+                    
+                    # Generate OCR transcript button
+                    if st.button("🔍 Generate Transcript from Video Text", type="primary"):
+                        try:
+                            # Progress tracking
+                            progress_bar = st.progress(0)
+                            status_text = st.empty()
+                            
+                            status_text.text("🔍 Initializing OCR engine...")
+                            
+                            # Generate OCR transcript
+                            transcript = generate_ocr_transcript(
+                                temp_video_path,
+                                fps=ocr_fps,
+                                languages=[ocr_lang_code],
+                                progress_callback=lambda p: progress_bar.progress(p)
+                            )
+                            
+                            # Complete
+                            status_text.text("✅ OCR processing complete!")
+                            
+                            # Display transcript
+                            st.subheader("📄 OCR Transcript")
+                            st.text_area(
+                                "Extracted Text",
+                                transcript,
+                                height=300,
+                                label_visibility="collapsed"
+                            )
+                            
+                            # Download button
+                            filename = sanitize_filename(Path(uploaded_file.name).stem)
+                            st.download_button(
+                                label="📥 Download OCR Transcript",
+                                data=transcript,
+                                file_name=f"{filename}_ocr_transcript.txt",
+                                mime="text/plain"
+                            )
+                            
+                            # Cleanup
+                            cleanup_temp_file(temp_video_path)
+                        
+                        except Exception as e:
+                            st.error(f"❌ OCR processing failed: {str(e)}")
+                            st.info("Try adjusting the frame rate or ensure the video contains visible text.")
+                            cleanup_temp_file(temp_video_path)
+                    
+                    else:
+                        # Show download option for status message if user doesn't want OCR
+                        st.markdown("---")
+                        st.markdown("**Or download a status message:**")
+                        status_message = f"Video: {uploaded_file.name}\n\nThis video does not contain an audio track.\nNo audio transcript can be generated."
+                        
+                        st.download_button(
+                            label="📥 Download Status Message",
+                            data=status_message,
+                            file_name=f"{Path(uploaded_file.name).stem}_no_audio.txt",
+                            mime="text/plain"
+                        )
                 
-                st.download_button(
-                    label="📥 Download Status Message",
-                    data=status_message,
-                    file_name=f"{Path(uploaded_file.name).stem}_no_audio.txt",
-                    mime="text/plain"
-                )
+                except ImportError as e:
+                    st.error(f"❌ OCR dependencies not installed: {str(e)}")
+                    st.info("Install OCR dependencies with: `pip install easyocr opencv-python Pillow`")
+                    cleanup_temp_file(temp_video_path)
                 
-                cleanup_temp_file(temp_video_path)
                 return
             
             st.success("✅ Audio stream detected!")
+
         
         except FFmpegNotFoundError as e:
             st.error(f"❌ {str(e)}")

@@ -8,7 +8,8 @@ A production-grade Python application that transcribes video files using AI. Int
 - 🔍 Intelligent audio stream detection
 - 🎯 Accurate transcription using OpenAI Whisper (local, no API)
 - 🤖 Optional AI enhancement using local LLMs (Ollama)
-- 🚫 Graceful handling of videos without audio
+- 📝 **OCR support for videos without audio** - Extract text from video frames
+- 🚫 Graceful handling of videos without audio or text
 - 📥 Download transcripts as text files
 - 🔒 100% local processing - no data sent to external servers
 - 🆓 Completely free and open-source
@@ -93,17 +94,39 @@ The application will open in your default web browser.
 ### Videos Without Audio
 
 If you upload a video without an audio track:
-- The app will detect this and show a clear message
-- No transcription will be attempted
-- You can download a status message as a text file
+- The app will detect this and offer OCR (Optical Character Recognition) as an alternative
+- You can extract text visible on screen (e.g., subtitles, presentations, captions)
+- Configure frame rate and language for OCR processing
+- Download the extracted text as a transcript
+
+**OCR works best with:**
+- Videos with clear, high-contrast text
+- Presentations or slideshows
+- Videos with burned-in subtitles
+- Educational content with on-screen text
+
+**Note:** First OCR run will download EasyOCR models (~100MB). Processing time depends on video length and frame rate.
 
 ## ⚙️ Configuration
 
 Edit `src/config.py` to customize:
 
+**Whisper Settings:**
 - `WHISPER_MODEL_SIZE`: Default Whisper model (`tiny`, `base`, `small`, `medium`, `large`)
+
+**LLM Enhancement:**
 - `ENABLE_LLM_ENHANCEMENT`: Enable/disable AI enhancement
 - `LLM_MODEL`: Ollama model to use for enhancement
+
+**OCR Settings:**
+- `ENABLE_OCR`: Enable/disable OCR for videos without audio
+- `OCR_FRAME_RATE`: Frames per second to extract (default: 1 FPS)
+- `OCR_MAX_FRAMES`: Maximum frames to process (default: 300)
+- `OCR_LANGUAGES`: Default OCR languages (default: `['en']`)
+- `OCR_SIMILARITY_THRESHOLD`: Duplicate text filtering threshold (default: 0.85)
+- `OCR_MIN_CONFIDENCE`: Minimum OCR confidence score (default: 0.5)
+
+**General:**
 - `MAX_VIDEO_DURATION`: Maximum video length in seconds
 - `SUPPORTED_FORMATS`: List of supported video formats
 
@@ -118,6 +141,7 @@ video-transcript/
 │   ├── ui.py              # Streamlit UI
 │   ├── video_processor.py # Video/audio handling
 │   ├── transcriber.py     # Whisper transcription
+│   ├── ocr_processor.py   # OCR text extraction (NEW)
 │   ├── llm_pipeline.py    # LangChain/Ollama enhancement
 │   └── utils.py           # Helper functions
 ├── requirements.txt
@@ -157,6 +181,22 @@ Uses LangChain with Ollama for local LLM processing:
 - **Why not LangGraph?** No need for complex state management or retry logic
 - **100% local**: No external API calls, complete privacy
 
+### OCR Processing (For Videos Without Audio)
+
+Uses EasyOCR and OpenCV for text extraction from video frames:
+- **Frame Extraction**: Extracts frames at configurable intervals (default: 1 FPS)
+- **Text Detection**: Uses EasyOCR to detect and extract text from each frame
+- **Duplicate Filtering**: Removes similar/duplicate text across consecutive frames
+- **Transcript Generation**: Combines detected text chronologically with timestamps
+- **Multi-language Support**: Supports 80+ languages including English, Spanish, French, German, Chinese
+- **100% local**: All processing happens on your machine, no external API calls
+
+**How it works:**
+1. Video frames are extracted at specified FPS using OpenCV
+2. Each frame is analyzed using EasyOCR to detect text regions
+3. Text similarity algorithm filters out duplicates across frames
+4. Detected text is formatted with timestamps into a readable transcript
+
 ## 🐛 Troubleshooting
 
 ### "FFmpeg Not Found" Error
@@ -179,6 +219,19 @@ ffprobe -version
 - Close other applications
 - Process shorter video segments
 
+### OCR Not Detecting Text
+
+- Ensure video has clear, visible text on screen
+- Try adjusting the frame rate (higher FPS = more frames analyzed)
+- Check that the correct language is selected
+- Verify text has good contrast with background
+
+### OCR Models Download Slow
+
+- First run downloads EasyOCR models (~100MB)
+- Subsequent runs will use cached models
+- Check your internet connection for initial download
+
 ## 📝 License
 
 This project uses the following open-source components:
@@ -188,6 +241,8 @@ This project uses the following open-source components:
 - **LangChain**: MIT
 - **FFmpeg**: LGPL/GPL
 - **Ollama**: MIT
+- **EasyOCR**: Apache 2.0
+- **OpenCV**: Apache 2.0
 
 ## 🤝 Contributing
 
